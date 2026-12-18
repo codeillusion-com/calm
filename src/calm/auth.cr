@@ -20,4 +20,15 @@ module Calm
       nil
     end
   end
+
+  module RoleAuthorizable
+    def role_list : Array(String)
+      (roles || "").split(",").map(&.strip).reject(&.empty?)
+    end
+
+    def can?(permission : String) : Bool
+      list = role_list
+      list.includes?("admin") || list.includes?(permission)
+    end
+  end
 end

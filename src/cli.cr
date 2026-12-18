@@ -26,6 +26,14 @@ class CalmCLI
         name = args[2]?
         return print_help unless name
         generate_job(name)
+      when "roles"
+        ts = Time.utc.to_s("%Y%m%d%H%M%S")
+        Dir.mkdir_p("db/migrations")
+        File.write("db/migrations/#{ts}_add_roles_to_users.cr", CalmTemplates.roles_migration)
+        puts "Created db/migrations/#{ts}_add_roles_to_users.cr"
+        puts "Next steps:"
+        puts "  1. Run: ./bin/calm db:migrate"
+        puts "  2. Include `Calm::RoleAuthorizable` and add `roles: String` to `User` mapping"
       else
         print_help
       end
@@ -305,6 +313,20 @@ module CalmTemplates
     host = ENV["HOST"]? || "127.0.0.1"
     port = ENV["PORT"]?.try(&.to_i?) || 3000
     Calm::Application.run(host: host, port: port)
+    CR
+  end
+
+  def roles_migration : String
+    <<-CR
+    class AddRolesToUsers < Calm::Database::Migration
+      def up
+        Calm::Database.connection.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS roles VARCHAR(255) DEFAULT ''")
+      end
+
+      def down
+        Calm::Database.connection.exec("ALTER TABLE users DROP COLUMN IF EXISTS roles")
+      end
+    end
     CR
   end
 
