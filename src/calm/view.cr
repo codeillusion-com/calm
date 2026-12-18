@@ -116,6 +116,90 @@ module Calm
       @ui.p(text, **attrs)
     end
 
+    def render_menu
+      Calm::MenuItem.roots.each do |item|
+        kids = item.children
+        if kids.empty?
+          @ui.li { @ui.a(item.label, href: item.resolved_url) }
+        else
+          @ui.li do
+            @ui.details(role: "list") do
+              @ui.summary(item.label, "aria-haspopup": "listbox")
+              @ui.ul(role: "listbox") do
+                @ui.li { @ui.a(item.label, href: item.resolved_url) }
+                kids.each do |child|
+                  @ui.li { @ui.a(child.label, href: child.resolved_url) }
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    def rich_text_editor(field_name : String, initial_html : String = "")
+      @ui.link(rel: "stylesheet", href: "https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css")
+      @ui.script(src: "https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js") { }
+      @ui.style do
+        @ui.raw <<-CSS
+            .ql-toolbar.ql-snow { background: #f8fafc; border-radius: 6px 6px 0 0; }
+            .ql-toolbar.ql-snow button,
+            .ql-toolbar.ql-snow [role="button"] {
+            width: auto !important;
+            margin: 0 !important;
+            padding: 3px 6px !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #1e293b !important;
+            }
+            .ql-toolbar.ql-snow .ql-picker-options {
+            background: #ffffff !important;
+            color: #1e293b !important;
+            border: 1px solid #cbd5e1 !important;
+            padding: 4px !important;
+            }
+            .ql-toolbar.ql-snow .ql-picker-item {
+            display: block !important;
+            padding: 4px 8px !important;
+            color: #1e293b !important;
+            }
+            .ql-toolbar.ql-snow .ql-picker-item:hover {
+            background: #f1f5f9 !important;
+            }
+            .ql-container.ql-snow { background: #ffffff; color: #111827; border-radius: 0 0 6px 6px; font-size: 1rem; }
+            .ql-editor h1, .ql-editor h2, .ql-editor h3, .ql-editor p { color: #111827; }
+            CSS
+      end
+
+      @ui.div(id: "editor-#{field_name}", style: "height: 250px; margin-bottom: 1rem;") do
+        @ui.raw(Calm::Sanitizer.sanitize(initial_html))
+      end
+      @ui.input(type: "hidden", name: field_name, id: "input-#{field_name}", value: initial_html)
+
+      @ui.script do
+        @ui.raw <<-JS
+            (() => {
+              const quill = new Quill('#editor-#{field_name}', {
+                theme: 'snow',
+                modules: {
+                  toolbar: [
+                    ['bold', 'italic', 'underline', 'strike'],
+                    [{ 'header': [2, 3, false] }],
+                    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                    ['blockquote', 'code-block', 'link', 'clean']
+                  ]
+                }
+              });
+              const hiddenInput = document.getElementById('input-#{field_name}');
+              quill.on('text-change', () => {
+                hiddenInput.value = quill.root.innerHTML;
+              });
+            })();
+            JS
+      end
+    end
+
     def form_for(record : T, url : String, htmx_target : String? = nil, htmx_swap : String = "outerHTML", &block : FormBuilder(T) -> Nil) forall T
       is_new = record.id.nil?
       builder = FormBuilder.new(@ui, record)

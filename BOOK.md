@@ -1134,3 +1134,160 @@ Calm::Cache.clear
 ```
 
 > **Note:** `Calm::Cache` is stored in the web process's RAM, making it ideal for single-instance deployments with zero external dependencies. If you horizontally scale across multiple web containers behind a load balancer, replace it with a shared store such as Redis or Valkey.
+
+---
+
+## Chapter 13: CMS Pages, Rich Text Editor & Nested Drag-and-Drop Menus
+
+Calm includes a built-in **WYSIWYG Rich Text Editor (`rich_text_editor`)** powered by Quill.js and a polymorphic, **nested drag-and-drop Navigation Menu Builder (`Calm::Menu`)** so you can turn any application into a full CMS with almost zero boilerplate.
+
+### 13.1. Create CMS Pages with Clean Slugs
+Generate a `Page` resource for static or CMS-managed pages (such as `/pages/about` or `/pages/contact`):
+
+```bash
+./bin/calm g resource page user_id:integer title:string slug:string body:text
+```
+
+Add a unique index on `slug` in `db/migrations/..._create_pages.cr`:
+
+```crystal
+class CreatePages < Calm::Database::Migration
+  def up
+    create_table "pages" do |t|
+      t.integer "user_id", null: false
+      t.string "title", null: false
+      t.string "slug", null: false
+      t.text "body"
+      t.timestamps
+      t.index :slug, unique: true
+      t.index :user_id
+    end
+  end
+
+  def down
+    drop_table "pages"
+  end
+end
+```
+
+Update `app/models/page.cr` with slug lookup and automatic slug generation:
+
+```crystal
+class Page < Calm::Model
+  mapping({ user_id: Int32, title: String, slug: String, body: String })
+  validates_presence_of [:user_id, :title, :slug, :body]
+  belongs_to :user
+
+  def self.find_by_slug!(slug : String) : Page
+    where({"slug" => slug}).first? || raise Calm::RecordNotFound.new("Page not found")
+  end
+end
+```
+
+### 13.2. Using the Built-In `rich_text_editor`
+Inside `PagesView` (or `PostsView`), call `rich_text_editor("body", page.body || "")` to render a full WYSIWYG toolbar that submits sanitized HTML:
+
+```crystal
+class PagesView < Calm::View
+  def index(pages : Array(Page))
+    h1 "CMS Pages"
+    if user
+      a("+ New Page", href: "/pages/new", role: "button")
+    end
+
+    ul do
+      pages.each do |page|
+        li do
+          a(page.title, href: "/pages/#{page.slug}")
+          if (u = user) && u.id == page.user_id
+            span(" — ")
+            a("Edit", href: "/pages/#{page.id}/edit")
+          end
+        end
+      end
+    end
+  end
+
+  def show(page : Page)
+    h1 page.title
+    div(class: "page-content") { safe_html(page.body) }
+  end
+
+  def form_page(page : Page, action_url : String)
+    h1(page.id ? "Edit Page" : "New Page")
+    form(action: action_url, method: "POST") do
+      input(type: "hidden", name: "csrf_token", value: @ui.csrf_token)
+      label("Title")
+      input(type: "text", name: "title", value: page.title || "", required: "true")
+  
+      label("URL Slug (e.g. about-us)")
+      input(type: "text", name: "slug", value: page.slug || "", required: "true")
+  
+      label("Content")
+      rich_text_editor("body", page.body || "")
+      button("Save Page", type: "submit")
+    end
+  end
+end
+```
+
+Update `app/controllers/pages_controller.cr` and `config/routes.cr` so `show` looks up pages by `:slug`:
+
+```crystal
+# config/routes.cr
+get    "/pages",            to: "pages#index"
+get    "/pages/new",        to: "pages#new"
+post   "/pages",            to: "pages#create"
+get    "/pages/:slug",      to: "pages#show"
+get    "/pages/:slug/edit", to: "pages#edit"
+post   "/pages/:slug",      to: "pages#update"
+patch  "/pages/:slug",      to: "pages#update"
+delete "/pages/:slug",      to: "pages#destroy"
+```
+
+### 13.3. Enable the Built-In Nested Drag-and-Drop Menu
+Generate the `calm_menu_items` table and run migrations:
+
+```bash
+./bin/calm g menu
+./bin/calm db:migrate
+```
+
+Register your `Page` and `Post` models with `Calm::Menu` in `config/settings.cr` (or `main.cr`) so editors can link menu items directly to internal records:
+
+```crystal
+Calm::Menu.register("Page") do
+  Page.all.map { |p| Calm::Menu::TargetOption.new(p.id.not_nil!, p.title, "/pages/#{p.slug}") }
+end
+
+Calm::Menu.register("Post") do
+  Post.all.map { |p| Calm::Menu::TargetOption.new(p.id.not_nil!, p.title, "/posts/#{p.id}") }
+end
+```
+
+Mount the built-in menu builder routes in `config/routes.cr`:
+
+```crystal
+get    "/admin/menu",                to: "calm/menu#index"
+get    "/admin/menu/target_options", to: "calm/menu#target_options"
+post   "/admin/menu",                to: "calm/menu#create"
+post   "/admin/menu/reorder",        to: "calm/menu#reorder"
+get    "/admin/menu/:id/edit",       to: "calm/menu#edit"
+patch  "/admin/menu/:id",            to: "calm/menu#update"
+delete "/admin/menu/:id",            to: "calm/menu#destroy"
+```
+
+Finally, render the nested navigation tree anywhere in `ApplicationView` with `render_menu`:
+
+```crystal
+ul do
+  li { a("Posts", href: "/posts") }
+  render_menu
+  if user
+    li { a("Pages", href: "/pages") }
+    li { a("Menu Builder", href: "/admin/menu") }
+  end
+end
+```
+
+Visit `/admin/menu` while signed in to add custom URLs or internal Page/Post links, edit items inline, and drag-and-drop items under one another to create dropdown submenus automatically.

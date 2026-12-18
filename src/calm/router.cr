@@ -13,28 +13,40 @@ module Calm
     end
 
     {% for http_method in %w(GET POST PUT PATCH DELETE) %}
-      macro {{ http_method.downcase.id }}(path, to = nil)
-        \{%
-          parts = to.split("#")
-          base = parts[0].split("::").map(&.camelcase).join("::").id
-          controller = "#{base}Controller".id
-          policy = "#{base}Policy".id
-          action = parts[1].id
-        \%}
-        Calm::Application.router.add({{ http_method }}, \{{ path }}, ->(ctx : HTTP::Server::Context) do
-          ctrl = \{{ controller }}.new(ctx)
-          if ctrl.execute_before_filters
-            \{% if parse_type(policy.stringify).resolve? %}
-              unless \{{ policy }}.new(ctx).\{{ action }}?
-                ctx.response.status_code = 403
-                ctx.response.print("403 - Forbidden")
-                next
-              end
-            \{% end %}
-            ctrl.\{{ action }}
-          end
-          nil
-        end)
+      macro {{ http_method.downcase.id }}(path, to = nil, &block)
+        \{% if to %}
+          \{%
+            parts = to.split("#")
+            segments = parts[0].split("/")
+            ctrl_path = segments.map(&.camelcase.id).join("::")
+            controller = (ctrl_path + "Controller").id
+
+            policy_base = segments.size > 1 ? ctrl_path : ctrl_path.gsub(/s$/, "")
+            policy_str = policy_base + "Policy"
+            policy = policy_str.id
+            action = parts[1].id
+          \%}
+
+          Calm::Application.router.add({{ http_method }}, \{{ path }}, ->(ctx : HTTP::Server::Context) do
+            ctrl = \{{ controller }}.new(ctx)
+            if ctrl.execute_before_filters
+              \{% if parse_type(policy_str).resolve? %}
+                unless \{{ policy }}.new(ctx).\{{ action }}?
+                  ctx.response.status_code = 403
+                  ctx.response.print("403 - Forbidden")
+                  return
+                end
+              \{% end %}
+              ctrl.\{{ action }}
+            end
+            nil
+          end)
+        \{% else %}
+          Calm::Application.router.add({{ http_method }}, \{{ path }}, ->(ctx : HTTP::Server::Context) do
+            \{{ yield }}
+            nil
+          end)
+        \{% end %}
       end
     {% end %}
 
