@@ -1,0 +1,16 @@
+require "./calm/cache"
+require "./calm/config"
+require "./calm/db"
+require "./calm/auth"
+require "./calm/model"
+require "./calm/view"
+require "./calm/controller"
+require "./calm/router"
+require "./calm/job"
+require "./calm/jobs_dashboard"
+require "./calm/health"
+require "./calm/metrics"
+require "./calm/application"
+require "./calm/sanitizer"
+
+Calm::Config.load_env

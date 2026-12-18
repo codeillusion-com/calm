@@ -1,0 +1,27 @@
+name: Crystal CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Crystal
+        uses: crystal-lang/install-crystal@v1
+
+      - name: Install dependencies (Shards)
+        run: shards install
+
+      - name: Checking code format
+        run: crystal tool format --check
+
+      - name: Running tests
+        run: crystal spec

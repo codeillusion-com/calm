@@ -1,0 +1,25 @@
+name: calm
+version: 0.1.0
+
+authors:
+- codemaker <codemaker@codeillusion.com>
+
+targets:
+  calm_lib:
+    main: src/calm.cr
+  calm:
+    main: src/cli.cr
+
+executables:
+  - calm
+
+scripts:
+  postinstall: mkdir -p bin && crystal build src/cli.cr -o bin/calm --release
+
+dependencies:
+  jwt:
+    github: crystal-community/jwt
+  pg:
+    github: will/crystal-pg
+  radix:
+    github: luislavena/radix
