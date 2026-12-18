@@ -171,27 +171,44 @@ class User < Calm::Model
 end
 ```
 
-### 3.2. Automatic `current_user` in `ApplicationController`
-You don't need to write any boilerplate to load the signed-in user. The generated `app/controllers/application_controller.cr` uses a compile-time macro (`{% if parse_type("User").resolve? %}`) that automatically activates memoized `current_user : User?` loading as soon as your `User` model exists—and forwards both `@current_user` and `@flash` into every view and `ApplicationView#layout`:
+### 3.2. Sessions Controller & Routes
+Create `app/controllers/sessions_controller.cr` to handle login (`sign_in`) and logout (`sign_out`). Passing `user.roles || ""` to `sign_in` embeds the user's permissions directly inside the signed JWT cookie so role checks require zero extra database queries:
 
 ```crystal
-class ApplicationController < Calm::Controller
-  {% if parse_type("User").resolve? %}
-    @current_user : User?
-    @current_user_loaded = false
+class SessionsController < ApplicationController
+  def new
+    render(SessionsView) { |v| v.login_form }
+  end
 
-    def current_user : User?
-      return @current_user if @current_user_loaded
-      @current_user_loaded = true
+  def create
+    email = params.string("email")
+    password = params.string("password")
 
-      if uid = current_user_id
-        @current_user = User.find(uid)
-      end
-      @current_user
+    if (user = User.authenticate(email, password)) && (id = user.id)
+      sign_in(id, user.roles || "")
+      redirect_to "/posts", notice: "Signed in successfully."
+    else
+      redirect_to "/login", alert: "Invalid email or password."
     end
-  {% end %}
+  end
+
+  def destroy
+    sign_out
+    redirect_to "/posts", notice: "Signed out."
+  end
 end
 ```
+
+Register the authentication routes in `config/routes.cr` (using `POST` for `/logout` so sign-out is CSRF-protected):
+
+```crystal
+get  "/login",    to: "sessions#new"
+post "/login",    to: "sessions#create"
+post "/logout",   to: "sessions#destroy"
+get  "/register", to: "registrations#new"
+post "/register", to: "registrations#create"
+```
+
 
 ### 3.3. Shared Layout (`app/views/application_view.cr`)
 Create `app/views/application_view.cr` to wrap every full-page request with Pico CSS, HTMX, the generated SVG favicon, navigation links, and dismissible flash messages (`notice` / `alert`):
@@ -587,8 +604,8 @@ Calm::Application.routes do
   post   "/signup",       to: "registrations#create"
   get    "/login",        to: "sessions#new"
   post   "/login",        to: "sessions#create"
-  get    "/logout",       to: "sessions#destroy"
-
+  post   "/logout",       to: "sessions#destroy"
+  
   get    "/posts",        to: "posts#index"
   get    "/posts/search", to: "posts#search"
   get    "/posts/:id",    to: "posts#show"
@@ -1185,7 +1202,7 @@ end
 ```
 
 ### 13.2. Using the Built-In `rich_text_editor`
-Inside `PagesView` (or `PostsView`), call `rich_text_editor("body", page.body || "")` to render a full WYSIWYG toolbar that submits sanitized HTML:
+Update `app/views/pages_view.cr` to render a full WYSIWYG toolbar with `rich_text_editor("body", page.body || "")`:
 
 ```crystal
 class PagesView < Calm::View
@@ -1201,7 +1218,7 @@ class PagesView < Calm::View
           a(page.title, href: "/pages/#{page.slug}")
           if (u = user) && u.id == page.user_id
             span(" — ")
-            a("Edit", href: "/pages/#{page.id}/edit")
+            a("Edit", href: "/pages/#{page.slug}/edit")
           end
         end
       end
@@ -1213,16 +1230,22 @@ class PagesView < Calm::View
     div(class: "page-content") { safe_html(page.body) }
   end
 
+  def new_page
+    form_page(Page.new, "/pages")
+  end
+
+  def edit_page(page : Page)
+    form_page(page, "/pages/#{page.slug}")
+  end
+
   def form_page(page : Page, action_url : String)
     h1(page.id ? "Edit Page" : "New Page")
     form(action: action_url, method: "POST") do
       input(type: "hidden", name: "csrf_token", value: @ui.csrf_token)
       label("Title")
       input(type: "text", name: "title", value: page.title || "", required: "true")
-  
       label("URL Slug (e.g. about-us)")
       input(type: "text", name: "slug", value: page.slug || "", required: "true")
-  
       label("Content")
       rich_text_editor("body", page.body || "")
       button("Save Page", type: "submit")
@@ -1231,10 +1254,9 @@ class PagesView < Calm::View
 end
 ```
 
-Update `app/controllers/pages_controller.cr` and `config/routes.cr` so `show` looks up pages by `:slug`:
+Use consistent `:slug` route parameters in `config/routes.cr` so `Radix::Tree` keeps all `/pages` routes at the same parameter level:
 
 ```crystal
-# config/routes.cr
 get    "/pages",            to: "pages#index"
 get    "/pages/new",        to: "pages#new"
 post   "/pages",            to: "pages#create"
@@ -1291,3 +1313,80 @@ end
 ```
 
 Visit `/admin/menu` while signed in to add custom URLs or internal Page/Post links, edit items inline, and drag-and-drop items under one another to create dropdown submenus automatically.
+
+---
+
+## Chapter 14: Role-Based Access Control (RBAC)
+
+To avoid querying the database on every request for permissions, Calm embeds a comma-separated `roles` string directly inside the signed JWT session token at login. Controllers, policies, and views can then check permissions in microseconds via `can?(permission)`.
+
+### 14.1. Generate the `roles` Column & Enable `Calm::RoleAuthorizable`
+Generate and run the built-in roles migration:
+
+```bash
+./bin/calm g roles
+./bin/calm db:migrate
+```
+
+Update `app/models/user.cr` to include `Calm::RoleAuthorizable` and map the `roles` column:
+
+```crystal
+class User < Calm::Model
+  include Calm::Authenticatable
+  include Calm::RoleAuthorizable
+
+  mapping({ email: String, password_digest: String, roles: String })
+  validates_presence_of [:email, :password_digest]
+
+  has_many :posts
+  has_many :comments
+  has_many :pages
+end
+```
+
+### 14.2. Embed Roles in the JWT Session on Sign-In
+In `app/controllers/sessions_controller.cr`, pass `user.roles || ""` to `sign_in`:
+
+```crystal
+  def create
+    email = params.string("email")
+    password = params.string("password")
+
+    if (user = User.authenticate(email, password)) && (id = user.id)
+      sign_in(id, user.roles || "")
+      redirect_to "/posts", notice: "Signed in successfully."
+    else
+      redirect_to "/login", alert: "Invalid email or password."
+    end
+  end
+```
+
+Assigning `"admin"` grants access to every permission automatically, while granular roles (such as `"menu,pages"`) grant access only to specific modules:
+
+```bash
+psql -d my_blog_development -c "UPDATE users SET roles = 'admin' WHERE email = 'you@example.com';"
+```
+
+### 14.3. Enforce Roles in Policies & Hide Links in Views
+1. **In Policies (`app/policies/page_policy.cr`):** Use `can?("pages")` to restrict page management while keeping public reading open:
+   ```crystal
+   class PagePolicy < Calm::Policy
+     def index?; true; end
+     def show?; true; end
+     def new?; can?("pages"); end
+     def create?; can?("pages"); end
+     def edit?; can?("pages"); end
+     def update?; can?("pages"); end
+     def destroy?; can?("pages"); end
+   end
+   ```
+
+2. **Built-In Menu Protection (`Calm::MenuPolicy`):** The built-in `/admin/menu` builder automatically checks `can?("menu")`, allowing users with either `"admin"` or `"menu"` roles.
+
+3. **In Views (`app/views/application_view.cr`):** Conditionally render admin links using `u.can?(...)`:
+   ```crystal
+   if u = user
+     li { a("Pages", href: "/pages") } if u.can?("pages")
+     li { a("Menu Builder", href: "/admin/menu") } if u.can?("menu")
+   end
+   ```

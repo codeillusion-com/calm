@@ -86,6 +86,7 @@ docker compose exec web /app/server db:migrate
 ./bin/calm jobs:retry                           Requeue all failed jobs
 ./bin/calm jobs:clear                           Delete all failed jobs
 ./bin/calm g menu                               Generate migration for the built-in nested menu builder
+./bin/calm g roles                              Generate migration to add user roles for RBAC
 ./bin/calm s | server                           Start the dev server with built-in zero-downtime live-reload
 ```
 

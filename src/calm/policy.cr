@@ -3,13 +3,33 @@ module Calm
     def initialize(@context : HTTP::Server::Context)
     end
 
-    def index? : Bool; false; end
-    def show? : Bool; false; end
-    def new? : Bool; false; end
-    def create? : Bool; false; end
-    def edit? : Bool; false; end
-    def update? : Bool; false; end
-    def destroy? : Bool; false; end
+    def index? : Bool
+      false
+    end
+
+    def show? : Bool
+      false
+    end
+
+    def new? : Bool
+      false
+    end
+
+    def create? : Bool
+      false
+    end
+
+    def edit? : Bool
+      false
+    end
+
+    def update? : Bool
+      false
+    end
+
+    def destroy? : Bool
+      false
+    end
 
     protected def current_user_id : Int32?
       @context.request.headers["X-Current-User-Id"]?.try(&.to_i?)

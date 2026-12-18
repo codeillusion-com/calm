@@ -240,11 +240,12 @@ class CalmCLI
       calm g resource <name> [field:type ...]   Generate full REST + HTMX resource + Spec
       calm g migration <name>                   Generate a standalone migration
       calm g job <name>                         Generate a background job
+      calm g menu                               Generate migration for the built-in nested menu builder
+      calm g roles                              Generate migration to add user roles for RBAC
       calm jobs:work                            Start the background job worker process
       calm jobs:status                          Background job status
       calm jobs:retry                           Retry running failed jobs
       calm jobs:clear                           Delete all failed jobs
-      calm g menu                               Generate migration for the built-in nested menu builder
       calm db:migrate                           Run pending migrations
       calm db:rollback                          Rollback the last migration
       calm s | server                           Start the server

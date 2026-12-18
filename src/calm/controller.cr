@@ -73,22 +73,37 @@ module Calm
   end
 
   module CurrentUserHelper
-    def current_user_id : Int32?
+    def current_session : Tuple(Int32?, String)
       if auth_header = @context.request.headers["Authorization"]?
         if auth_header.starts_with?("Bearer ")
-          return Auth.decode(auth_header.sub("Bearer ", ""))
+          return Auth.decode_session(auth_header.sub("Bearer ", ""))
         end
       end
 
       if cookie = @context.request.cookies["auth_token"]?
-        return Auth.decode(cookie.value)
+        return Auth.decode_session(cookie.value)
       end
 
-      nil
+      {nil, ""}
+    end
+
+    def current_user_id : Int32?
+      current_session[0]
+    end
+
+    def current_roles : Array(String)
+      raw = current_session[1]
+      raw.split(",").map(&.strip).reject(&.empty?)
     end
 
     def logged_in? : Bool
       !current_user_id.nil?
+    end
+
+    def can?(role : String) : Bool
+      return false unless logged_in?
+      roles = current_roles
+      roles.includes?("admin") || roles.includes?(role)
     end
   end
 
@@ -123,6 +138,14 @@ module Calm
     private def parse_raw_params : Hash(String, String)
       all_params = Hash(String, String).new
 
+      @context.request.headers.each do |k, values|
+        if k.starts_with?("X-Route-Param-")
+          all_params[k.sub("X-Route-Param-", "").downcase] = values.first
+        end
+      end
+
+      @context.request.query_params.each { |k, v| all_params[k] = v }
+
       if body = @context.request.body
         content_type = @context.request.headers["Content-Type"]? || ""
         if content_type.includes?("application/x-www-form-urlencoded")
@@ -130,19 +153,15 @@ module Calm
         end
       end
 
-      @context.request.query_params.each { |k, v| all_params[k] = v }
-
-      @context.request.headers.each do |k, values|
-        if k.starts_with?("X-Route-Param-")
-          all_params[k.sub("X-Route-Param-", "").downcase] = values.first
-        end
-      end
-
       all_params
     end
 
     def current_user : Calm::Authenticatable?
-      nil
+      if (id = current_user_id) && (loader = Calm::Config.user_loader)
+        loader.call(id)
+      else
+        nil
+      end
     end
 
     def csrf_token : String
@@ -164,8 +183,8 @@ module Calm
       !cookie_token.nil? && cookie_token == submitted_token
     end
 
-    protected def sign_in(user_id : Int32) : String
-      token = Auth.encode(user_id)
+    protected def sign_in(user_id : Int32, roles : String = "")
+      token = Calm::Auth.encode(user_id, roles)
       @context.response.cookies << HTTP::Cookie.new(name: "auth_token", value: token, http_only: true, path: "/")
       token
     end

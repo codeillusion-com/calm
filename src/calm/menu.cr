@@ -66,6 +66,36 @@ module Calm
     end
   end
 
+  class MenuPolicy < Calm::Policy
+    def index? : Bool
+      can?("menu")
+    end
+
+    def create? : Bool
+      can?("menu")
+    end
+
+    def edit? : Bool
+      can?("menu")
+    end
+
+    def update? : Bool
+      can?("menu")
+    end
+
+    def destroy? : Bool
+      can?("menu")
+    end
+
+    def reorder? : Bool
+      can?("menu")
+    end
+
+    def target_options? : Bool
+      can?("menu")
+    end
+  end
+
   class MenuController < Calm::Controller
     struct ReorderNode
       include JSON::Serializable
@@ -75,7 +105,7 @@ module Calm
     end
 
     private def authorize_admin! : Bool
-      unless logged_in?
+      unless can?("menu")
         render_html("403 - Forbidden", 403)
         return false
       end
