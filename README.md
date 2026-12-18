@@ -13,6 +13,7 @@
 * **Full-Stack CLI & Docker Scaffolding:** Scaffold projects (including `.env`, `.gitignore`, `Dockerfile`, `docker-compose.dev.yml`, and `docker-compose.yml`), full REST + HTMX resources, migrations, background jobs, and specs from `./bin/calm`.
 * **Fast Radix-Tree Routing:** O(1)-like route matching powered by `radix` with native `:param` and namespace extraction, plus automatic `404` handling via `Model.find!`.
 * **Production-Ready HTTP Server, Caching & Observability:** Built-in **Graceful Shutdown** (`SIGINT` / `SIGTERM`), structured **Request Logging** with `X-Request-Id`, static asset serving (`public/`), **Server-Sent Events (SSE)**, thread-safe in-memory **TTL Caching** (`Calm::Cache`), SmallRye-style **Health Checks** (`/q/health/live`, `/q/health/ready`), and **Prometheus / Grafana Metrics** (`/q/metrics`).
+* **Built-In CMS Tools (`Calm::Menu` & `rich_text_editor`):** Polymorphic nested drag-and-drop navigation builder (`/admin/menu`) with inline HTMX editing, plus a zero-config WYSIWYG rich text editor helper with automatic XSS sanitization.
 
 ---
 
@@ -84,6 +85,7 @@ docker compose exec web /app/server db:migrate
 ./bin/calm jobs:status                          Inspect pending, running, and failed jobs
 ./bin/calm jobs:retry                           Requeue all failed jobs
 ./bin/calm jobs:clear                           Delete all failed jobs
+./bin/calm g menu                               Generate migration for the built-in nested menu builder
 ./bin/calm s | server                           Start the dev server with built-in zero-downtime live-reload
 ```
 

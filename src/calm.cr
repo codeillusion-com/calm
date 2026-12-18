@@ -12,5 +12,6 @@ require "./calm/health"
 require "./calm/metrics"
 require "./calm/application"
 require "./calm/sanitizer"
+require "./calm/menu"
 
 Calm::Config.load_env

@@ -34,6 +34,22 @@ class CalmCLI
         puts "Next steps:"
         puts "  1. Run: ./bin/calm db:migrate"
         puts "  2. Include `Calm::RoleAuthorizable` and add `roles: String` to `User` mapping"
+      when "menu"
+        ts = Time.utc.to_s("%Y%m%d%H%M%S")
+        Dir.mkdir_p("db/migrations")
+        File.write("db/migrations/#{ts}_create_calm_menu_items.cr", CalmTemplates.menu_migration)
+        puts "Created db/migrations/#{ts}_create_calm_menu_items.cr"
+        puts "Next steps:"
+        puts "  1. Run: ./bin/calm db:migrate"
+        puts "  2. Mount routes in config/routes.cr:"
+        puts "       get    \"/admin/menu\",                to: \"calm/menu#index\""
+        puts "       get    \"/admin/menu/target_options\", to: \"calm/menu#target_options\""
+        puts "       post   \"/admin/menu\",                to: \"calm/menu#create\""
+        puts "       post   \"/admin/menu/reorder\",        to: \"calm/menu#reorder\""
+        puts "       get    \"/admin/menu/:id/edit\",       to: \"calm/menu#edit\""
+        puts "       patch  \"/admin/menu/:id\",            to: \"calm/menu#update\""
+        puts "       delete \"/admin/menu/:id\",            to: \"calm/menu#destroy\""
+        puts "  3. Call `render_menu` inside your navigation <ul> in ApplicationView!"
       else
         print_help
       end
@@ -224,8 +240,11 @@ class CalmCLI
       calm g resource <name> [field:type ...]   Generate full REST + HTMX resource + Spec
       calm g migration <name>                   Generate a standalone migration
       calm g job <name>                         Generate a background job
+      calm jobs:work                            Start the background job worker process
       calm jobs:status                          Background job status
       calm jobs:retry                           Retry running failed jobs
+      calm jobs:clear                           Delete all failed jobs
+      calm g menu                               Generate migration for the built-in nested menu builder
       calm db:migrate                           Run pending migrations
       calm db:rollback                          Rollback the last migration
       calm s | server                           Start the server
@@ -343,6 +362,31 @@ module CalmTemplates
       end
     end
     CR
+  end
+
+  def menu_migration : String
+    <<-CR
+      class CreateCalmMenuItems < Calm::Database::Migration
+        def up
+          create_table "calm_menu_items" do |t|
+            t.integer "parent_id"
+            t.string "label", null: false
+            t.string "item_type", null: false
+            t.string "url"
+            t.string "target_type"
+            t.integer "target_id"
+            t.integer "position", null: false
+            t.timestamps
+            t.index :parent_id
+            t.index :position
+          end
+        end
+
+        def down
+          drop_table "calm_menu_items"
+        end
+      end
+      CR
   end
 
   def gitignore : String

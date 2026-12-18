@@ -100,7 +100,6 @@ module Calm
 
     # --- Fő ORM Mapping makró ---
     macro mapping(fields)
-      {% table_name = (@type.name.id.stringify.downcase + "s") %}
       {% non_id_fields = fields.keys.reject { |k| k.stringify == "id" } %}
 
       ALLOWED_COLUMNS = ["id", {{ non_id_fields.map(&.stringify).splat }}]
@@ -119,6 +118,16 @@ module Calm
         {% end %}
       end
 
+      {% unless @type.class.has_method?("table_name") %}
+        def self.table_name : String
+          {{ @type.name.id.stringify.split("::").last.downcase + "s" }}
+        end
+      {% end %}
+
+      def self.query : Calm::Relation(self)
+        Calm::Relation(self).new(self.table_name, ALLOWED_COLUMNS, ALLOWED_COLUMNS)
+      end
+
       def self.from_rs(rs : DB::ResultSet) : self
         obj = new
         obj.id = rs.read(Int32?)
@@ -133,14 +142,14 @@ module Calm
       def self.all : Array(self)
         cols = ALLOWED_COLUMNS.join(", ")
         results = [] of self
-        Calm::Database.connection.query("SELECT #{cols} FROM #{{{ table_name }}} ORDER BY id DESC") do |rs|
+        Calm::Database.connection.query("SELECT #{cols} FROM #{self.table_name} ORDER BY id DESC") do |rs|
           rs.each { results << from_rs(rs) }
         end
         results
       end
 
       def self.count : Int64
-        Calm::Database.connection.scalar("SELECT COUNT(*) FROM #{{{ table_name }}}").as(Int64)
+        Calm::Database.connection.scalar("SELECT COUNT(*) FROM #{self.table_name}").as(Int64)
       end
 
       def self.paginate(page : Int32 = 1, per_page : Int32 = 10) : Array(self)
@@ -149,7 +158,7 @@ module Calm
         cols = ALLOWED_COLUMNS.join(", ")
         results = [] of self
 
-        sql = "SELECT #{cols} FROM #{{{ table_name }}} ORDER BY id DESC LIMIT $1 OFFSET $2"
+        sql = "SELECT #{cols} FROM #{self.table_name} ORDER BY id DESC LIMIT $1 OFFSET $2"
         Calm::Database.connection.query(sql, per_page, offset) do |rs|
           rs.each { results << from_rs(rs) }
         end
@@ -158,12 +167,11 @@ module Calm
 
       def self.find(id : Int32) : self?
         cols = ALLOWED_COLUMNS.join(", ")
-        Calm::Database.connection.query_one?("SELECT #{cols} FROM #{{{ table_name }}} WHERE id = $1", id) do |rs|
+        Calm::Database.connection.query_one?("SELECT #{cols} FROM #{self.table_name} WHERE id = $1", id) do |rs|
           from_rs(rs)
         end
       end
 
-      # Rekord keresése, vagy automatikus RecordNotFound hiba (404-hez)
       def self.find!(id : Int32) : self
         find(id) || raise Calm::RecordNotFound.new("#{{{ @type.name.id.stringify }}} not found with id=#{id}")
       end
@@ -183,7 +191,7 @@ module Calm
         end
 
         results = [] of self
-        sql = "SELECT #{cols} FROM #{{{ table_name }}} WHERE #{clauses.join(" AND ")} ORDER BY id DESC"
+        sql = "SELECT #{cols} FROM #{self.table_name} WHERE #{clauses.join(" AND ")} ORDER BY id DESC"
         Calm::Database.connection.query(sql, args: values) do |rs|
           rs.each { results << from_rs(rs) }
         end
@@ -204,7 +212,7 @@ module Calm
         end
 
         results = [] of self
-        sql = "SELECT #{cols} FROM #{{{ table_name }}} WHERE #{clauses.join(" OR ")} ORDER BY id DESC"
+        sql = "SELECT #{cols} FROM #{self.table_name} WHERE #{clauses.join(" OR ")} ORDER BY id DESC"
         Calm::Database.connection.query(sql, escaped_pattern) do |rs|
           rs.each { results << from_rs(rs) }
         end
@@ -218,12 +226,12 @@ module Calm
         placeholders = cols.map_with_index { |_, i| "$#{i + 1}" }.join(", ")
 
         if @id.nil?
-          sql = "INSERT INTO #{{{ table_name }}} (#{cols.join(", ")}) VALUES (#{placeholders}) RETURNING id"
+          sql = "INSERT INTO #{self.class.table_name} (#{cols.join(", ")}) VALUES (#{placeholders}) RETURNING id"
           @id = Calm::Database.connection.scalar(sql, {% for f in non_id_fields %} @{{ f.id }}, {% end %}).as(Int32)
         else
           set_parts = cols.map_with_index { |c, i| "#{c} = $#{i + 1}" }
-          set_parts << "updated_at = NOW()" if ALLOWED_COLUMNS.includes?("updated_at")
-          sql = "UPDATE #{{{ table_name }}} SET #{set_parts.join(", ")} WHERE id = $#{cols.size + 1}"
+          set_parts << "updated_at = NOW()"
+          sql = "UPDATE #{self.class.table_name} SET #{set_parts.join(", ")} WHERE id = $#{cols.size + 1}"
           Calm::Database.connection.exec(sql, {% for f in non_id_fields %} @{{ f.id }}, {% end %} @id)
         end
         true
@@ -231,7 +239,7 @@ module Calm
 
       def destroy
         return unless id = @id
-        Calm::Database.connection.exec("DELETE FROM #{{{ table_name }}} WHERE id = $1", id)
+        Calm::Database.connection.exec("DELETE FROM #{self.class.table_name} WHERE id = $1", id)
       end
     end
 
