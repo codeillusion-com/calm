@@ -770,6 +770,7 @@ module CalmTemplates
         pcre2 \\
         gc \\
         libevent \\
+        gmp \\
         tzdata \\
         curl
 
