@@ -753,7 +753,7 @@ module CalmTemplates
 
   def dockerfile : String
     <<-DOCKER
-    FROM crystallang/crystal:1.15.1-alpine AS builder
+    FROM crystallang/crystal:1.22-alpine AS builder
 
     WORKDIR /app
     COPY shard.yml shard.lock* ./

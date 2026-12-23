@@ -1042,7 +1042,7 @@ Calm separates local development from production deployment using two generated 
 When building for production, ensure your `shard.yml` references `calm` via Git (e.g., `github: yourusername/calm`) rather than a local relative path (`../calm`).
 
 ```dockerfile
-FROM crystallang/crystal:1.15.1-alpine AS builder
+FROM crystallang/crystal:1.19.1-alpine AS builder
 
 WORKDIR /app
 COPY shard.yml shard.lock* ./
