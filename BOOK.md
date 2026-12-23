@@ -31,6 +31,7 @@ Running `shards install` fetches the dependencies and compiles the `./bin/calm` 
 ```bash
 shards install
 ./bin/calm init
+./bin/calm assets:vendor
 ```
 
 ### 1.3. Environment Configuration & PostgreSQL
@@ -222,8 +223,8 @@ class ApplicationView < Calm::View
         meta(name: "viewport", content: "width=device-width, initial-scale=1")
         title("Calm Blog")
         link(rel: "icon", type: "image/svg+xml", href: "/favicon.svg")
-        link(rel: "stylesheet", href: "https://jsdelivr.net")
-        script(src: "https://unpkg.com") { }
+        stylesheet_link_tag "/vendor/pico.min.css"
+        javascript_include_tag "/vendor/htmx.min.js"
       end
 
       body do
@@ -913,9 +914,9 @@ services:
 Once started, open Grafana at `http://localhost:3001` (user: `admin`, password: `admin`), add `http://prometheus:9090` as a **Prometheus** data source, and plot metrics like `rate(calm_http_requests_total[1m])` or `calm_jobs_pending`.
 
 ### 9.4. Static Assets, Request Tracing & Graceful Shutdown
-* **Static Files (`public/`):** Any file placed inside `public/` (such as `public/favicon.ico`) is served automatically before hitting the router.
-* **Request Tracing:** Every HTTP request receives a unique `X-Request-Id` header and logs its response time in milliseconds.
-* **Graceful Shutdown:** On `SIGINT` or `SIGTERM`, Calm stops accepting new connections, finishes in-flight requests, and cleanly closes the PostgreSQL connection pool before exiting.
+* **Local Asset Vendoring & Cache-Busting:** Run `./bin/calm assets:vendor` (or `./bin/calm assets:vendor <preset|url>`) to download CSS/JS libraries directly into `public/vendor/` without Node.js. In any view, use `stylesheet_link_tag "/vendor/pico.min.css"` and `javascript_include_tag "/vendor/htmx.min.js"` (or `asset_path(...)`) to automatically append a file-modification timestamp (`?v=1734900000`) alongside `Cache-Control: public, max-age=31536000, immutable` headers.
+* **Active Route Inspection (`@current_path`):** Every `Calm::View` instance automatically exposes `@current_path` (e.g. `"/posts"`), making active navigation highlighting straightforward without extra controller variables.
+* **Request Tracing & Graceful Shutdown:** Every HTTP request receives a unique `X-Request-Id` header and logs its response time in milliseconds. On `SIGINT` or `SIGTERM`, Calm stops accepting new connections, finishes in-flight requests, and cleanly closes the PostgreSQL connection pool before exiting.
 
 ---
 

@@ -1,0 +1,7 @@
+- automatic n+1 query handling
+- joins
+- file upload
+- actionMailer
+- oAuth2
+- versions inside cli.cr
+- htmx 2.0 -> 4.0

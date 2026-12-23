@@ -19,6 +19,7 @@ module Calm
       handlers << FaviconHandler.new
 
       if Dir.exists?("public")
+        handlers << AssetCacheHandler.new
         handlers << HTTP::StaticFileHandler.new("public", fallthrough: true, directory_listing: false)
       end
 
@@ -106,6 +107,17 @@ module Calm
       context.response.status_code = code
       context.response.content_type = "application/json; charset=utf-8"
       context.response.print(body)
+    end
+  end
+
+  class AssetCacheHandler
+    include HTTP::Handler
+
+    def call(context : HTTP::Server::Context)
+      if context.request.query_params.has_key?("v")
+        context.response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+      end
+      call_next(context)
     end
   end
 end

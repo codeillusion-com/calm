@@ -9,11 +9,11 @@ module Calm
     end
 
     {% for tag in %w(
-                    html head body title meta link script style
-                    header nav main footer section article aside
+                    html head body title script style
+                    header nav main footer section article aside hgroup
                     h1 h2 h3 h4 h5 h6 p div span
                     a ul ol li dl dt dd
-                    form label input textarea select option button
+                    form label   textarea select option button
                     table thead tbody tfoot tr th td
                     strong em b i u s small mark code pre blockquote
                     figure figcaption details summary
@@ -24,6 +24,18 @@ module Calm
 
       def {{ tag.id }}(text : String? = nil, **attrs)
         render_tag({{ tag }}, **attrs) { @io << HTML.escape(text) if text }
+      end
+    {% end %}
+
+    # ÚJ: Önzáró (void) HTML tagek (nincs zárótagjuk és szöveges tartalmuk)
+    {% for tag in %w(hr br img meta link input source track wbr embed param) %}
+      def {{ tag.id }}(**attrs)
+        @io << "<" << {{ tag }}
+        attrs.each do |k, v|
+          attr_name = k.to_s.gsub('_', '-')
+          @io << " " << attr_name << "=\"" << HTML.escape(v.to_s) << "\""
+        end
+        @io << ">"
       end
     {% end %}
 
@@ -96,8 +108,9 @@ module Calm
   abstract class View
     property current_user : Calm::Authenticatable?
     property flash : Flash?
+    property current_path : String = ""
 
-    def initialize(@ui : HtmlBuilder, @current_user : Calm::Authenticatable? = nil, @flash : Flash? = nil)
+    def initialize(@ui : HtmlBuilder, @current_user : Calm::Authenticatable? = nil, @flash : Flash? = nil, @current_path : String = "")
     end
 
     def user
@@ -216,12 +229,13 @@ module Calm
     end
 
     macro method_missing(call)
-            @ui.{{ call }}
-          end
+      @ui.{{ call }}
+    end
 
     def self.render(context : HTTP::Server::Context, csrf : String, fragment : Bool = false, current_user : Calm::Authenticatable? = nil, flash : Flash? = nil, &block : (self -> Nil)) : String
+      req_path = context.request.path
       builder = HtmlBuilder.new(csrf)
-      view = new(builder, current_user, flash)
+      view = new(builder, current_user, flash, req_path)
       yield view
       inner_html = builder.to_s
 
@@ -231,12 +245,36 @@ module Calm
       {% if parse_type("ApplicationView").resolve? %}
         if self != ApplicationView
           layout_builder = HtmlBuilder.new(csrf)
-          ApplicationView.new(layout_builder, current_user, flash).layout(inner_html)
+          ApplicationView.new(layout_builder, current_user, flash, req_path).layout(inner_html)
           return "<!DOCTYPE html>" + layout_builder.to_s
         end
       {% end %}
 
       inner_html
+    end
+
+    def asset_path(path : String) : String
+      clean_path = path.starts_with?("/") ? path : "/#{path}"
+      disk_path = File.join("public", clean_path)
+
+      if File.exists?(disk_path)
+        mtime = File.info(disk_path).modification_time.to_unix
+        "#{clean_path}?v=#{mtime}"
+      else
+        clean_path
+      end
+    end
+
+    def stylesheet_link_tag(path : String)
+      @ui.link(rel: "stylesheet", href: asset_path(path))
+    end
+
+    def javascript_include_tag(path : String, defer : Bool = true)
+      if defer
+        @ui.script(src: asset_path(path), defer: "true") { }
+      else
+        @ui.script(src: asset_path(path)) { }
+      end
     end
   end
 end

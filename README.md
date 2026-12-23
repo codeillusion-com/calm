@@ -6,7 +6,8 @@
 
 * **Fast Radix-Tree Routing:** O(1)-like route matching powered by `radix` with native `:param` and namespace extraction, plus automatic `404` handling via `Model.find!`.
 * **Production-Ready HTTP Server & Observability:** Built-in **Graceful Shutdown** (`SIGINT` / `SIGTERM`), structured **Request Logging** with `X-Request-Id`, static asset serving (`public/`), **Server-Sent Events (SSE)**, SmallRye-style **Health Checks** (`/q/health/live`, `/q/health/ready`), and **Prometheus / Grafana Metrics** (`/q/metrics`).
-* **Type-Safe Crystal HTML DSL + HTMX:** Write HTML directly in Crystal with `form_for` builders and automatic **Flash messages** (`notice` / `alert`). HTMX requests automatically return HTML fragments without full page reloads.
+* **Type-Safe Crystal HTML DSL + HTMX:** Write HTML directly in Crystal (including all void tags like `hr`, `br`, `img`, plus `hgroup`), `form_for` builders, `@current_path` route inspection, and automatic **Flash messages** (`notice` / `alert`). HTMX requests automatically return HTML fragments without full page reloads.
+* **Zero-Config Local Asset Vendoring & Cache-Busting:** Download frontend libraries locally into `public/vendor/` via `./bin/calm assets:vendor` (no Node.js or bundler required), and serve them with automatic `mtime` cache-busting (`stylesheet_link_tag`, `javascript_include_tag`) and immutable `Cache-Control` headers.
 * **One-Line ORM, Associations & Safe SQL:** The `mapping({...})` macro generates parameterized PostgreSQL queries (`all`, `find`, `find!`, `where`, `search`, `paginate`, `count`, `save`, `destroy`), chainable queries (`Model.query`), `belongs_to` / `has_many` associations, transactions, and compile-time column allowlisting to prevent SQL injection.
 * **PostgreSQL-Backed Background Jobs:** Dedicated background worker (`Calm::Job`) using `FOR UPDATE SKIP LOCKED` with automatic retries, CLI monitoring, and a built-in HTMX `/admin/jobs` dashboard (no Redis required).
 * **Built-in Security & Testing:** Automatic **CSRF protection** on all forms, **JWT** authentication (`Authorization: Bearer` headers and `HttpOnly` cookies), typed `Params`, convention-based `Policy` authorization, zero-dependency `.env` loading, and a fast HTTP request simulator (`Calm::SpecHelper`) for `crystal spec`.
@@ -79,6 +80,7 @@ docker compose exec web /app/server db:migrate
 ./bin/calm g resource <name> [field:type ...]   Generate Model, Migration, Policy, View, Controller, Spec & Routes
 ./bin/calm g migration <name>                   Generate a standalone database migration
 ./bin/calm g job <name>                         Generate a background job class
+./bin/calm assets:vendor [name|url]             Download CSS/JS vendor assets locally (defaults to Pico.css + HTMX)
 ./bin/calm db:migrate                           Run pending PostgreSQL migrations
 ./bin/calm db:rollback                          Rollback the last applied migration
 ./bin/calm jobs:work                            Start the background job worker process

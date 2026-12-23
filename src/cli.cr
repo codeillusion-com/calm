@@ -1,17 +1,28 @@
 require "file_utils"
+require "http/client"
 require "random/secure"
+require "uri"
 
 class CalmCLI
+  PRESET_ASSETS = {
+    "pico"     => {"pico.min.css", "https://" + "cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"},
+    "htmx"     => {"htmx.min.js", "https://" + "cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"},
+    "htmx4"    => {"htmx.min.js", "https://" + "cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js"},
+    "alpinejs" => {"alpine.min.js", "https://" + "cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"},
+    "lucide"   => {"lucide.min.js", "https://" + "cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"},
+  }
+
   def self.run(args : Array(String))
     case args[0]?
-    when "init"        then init_project(args[1]?)
-    when "db:migrate"  then run_main_task("db:migrate")
-    when "db:rollback" then run_main_task("db:rollback")
-    when "jobs:work"   then run_main_task("jobs:work")
-    when "jobs:status" then run_main_task("jobs:status")
-    when "jobs:retry"  then run_main_task("jobs:retry")
-    when "jobs:clear"  then run_main_task("jobs:clear")
-    when "s", "server" then start_server
+    when "init"          then init_project(args[1]?)
+    when "assets:vendor" then vendor_assets(args[1]?)
+    when "db:migrate"    then run_main_task("db:migrate")
+    when "db:rollback"   then run_main_task("db:rollback")
+    when "jobs:work"     then run_main_task("jobs:work")
+    when "jobs:status"   then run_main_task("jobs:status")
+    when "jobs:retry"    then run_main_task("jobs:retry")
+    when "jobs:clear"    then run_main_task("jobs:clear")
+    when "s", "server"   then start_server
     when "g", "generate"
       case args[1]?
       when "resource"
@@ -127,6 +138,45 @@ class CalmCLI
     puts "Generated #{class_name} (Model, Migration, Policy, View, Controller, Spec + Routes)"
   end
 
+  def self.vendor_assets(target : String?)
+    vendor_dir = File.join("public", "vendor")
+    FileUtils.mkdir_p(vendor_dir)
+
+    if target.nil?
+      download_asset(PRESET_ASSETS["pico"][0], PRESET_ASSETS["pico"][1], vendor_dir)
+      download_asset(PRESET_ASSETS["htmx"][0], PRESET_ASSETS["htmx"][1], vendor_dir)
+    elsif preset = PRESET_ASSETS[target.downcase]?
+      download_asset(preset[0], preset[1], vendor_dir)
+    elsif target.starts_with?("http://") || target.starts_with?("https://")
+      filename = File.basename(URI.parse(target).path)
+      filename = "vendor_asset.js" if filename.empty?
+      download_asset(filename, target, vendor_dir)
+    else
+      puts "Unknown asset: #{target}"
+      puts "Usage: ./bin/calm assets:vendor [pico|htmx|alpinejs|lucide|<URL>]"
+      exit 1
+    end
+  end
+
+  private def self.download_asset(filename : String, url : String, dir : String, redirects : Int32 = 5)
+    raise "Too many redirects: #{url}" if redirects <= 0
+
+    HTTP::Client.get(url) do |response|
+      if response.status.redirection? && (location = response.headers["Location"]?)
+        next_url = location.starts_with?("http") ? location : URI.parse(url).resolve(location).to_s
+        return download_asset(filename, next_url, dir, redirects - 1)
+      end
+
+      if response.success?
+        dest = File.join(dir, filename)
+        File.write(dest, response.body_io)
+        puts "  Downloaded: #{dest}"
+      else
+        puts "  Error (#{response.status_code}): #{url}"
+      end
+    end
+  end
+
   # --- 3. Önálló migráció generálása ---
   def self.generate_migration(raw_name : String)
     snake_name = raw_name.downcase.gsub(/[^a-z0-9_]/, "_")
@@ -237,6 +287,7 @@ class CalmCLI
     puts <<-TXT
     Calm CLI Commands:
       calm init [project_name]                  Initialize a new Calm project
+      calm assets:vendor [asset_name]           Downloads css or js assets
       calm g resource <name> [field:type ...]   Generate full REST + HTMX resource + Spec
       calm g migration <name>                   Generate a standalone migration
       calm g job <name>                         Generate a background job
@@ -437,17 +488,16 @@ module CalmTemplates
   end
 
   def application_view(project_name : String) : String
-    pico_url = "https://" + "cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
-    htmx_url = "https://" + "cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"
-
     <<-CR
     class ApplicationView < Calm::View
       def layout(content : String)
         html(lang: "en") do
           head do
+            meta(charset: "utf-8")
+            meta(name: "viewport", content: "width=device-width, initial-scale=1")
             title "#{project_name.camelcase}"
-            link(rel: "stylesheet", href: "#{pico_url}")
-            script(src: "#{htmx_url}") { "" }
+            stylesheet_link_tag "/vendor/pico.min.css"
+            javascript_include_tag "/vendor/htmx.min.js"
           end
           body do
             header(class: "container") do
